@@ -1,1 +1,2 @@
 # chezaportsimulator
+Simulate humanized traffic on https://chezaport-web.onrender.com based on different public ips and identity fingerprints(or with inactive cloudfare management/public ip detection; or all of the different options) concurrentyly on my kali linux machine and generate report of identity used and identity captured to monitor our website identity intelligence
