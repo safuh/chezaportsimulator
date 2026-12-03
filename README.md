@@ -27,7 +27,7 @@ Optional bounded settings:
 .venv/bin/python identity_simulator.py --concurrency 2 --pages-per-profile 2
 ```
 
-Limits are enforced: concurrency 1–3 and pages per profile 1–3. Chromium is expected at `/usr/bin/chromium`. No root privileges are required.
+Limits are enforced: concurrency 1–3 and pages per profile 1–3. System Chromium is expected at `/usr/bin/chromium`; install the Playwright Firefox engine with `.venv/bin/playwright install firefox`. No root privileges are required.
 
 ## Important identity distinction
 
