@@ -6,8 +6,8 @@ A bounded, read-only browser test for the owned site:
 
 ## What it does
 
-- Launches up to three concurrent Chromium browser contexts with synthetic desktop, mobile, and tablet-style profiles.
-- Varies user-agent string, viewport, locale, timezone, and colour scheme.
+- Launches up to three concurrent browser contexts: desktop Chromium, Android-emulated Chromium, and a real Firefox engine.
+- Varies user-agent, viewport, locale, timezone, colour scheme, touch capability, and device scale factor where supported.
 - Visits only the public homepage, `/docs`, and `/privacy`; it does not log in, submit forms, or interact with betting, payment, or account workflows.
 - Uses ordinary browser networking through Kali's current connection.
 - Records HTTP status, Cloudflare Ray ID, cache status, server header, Render request ID, and browser-side identity values.

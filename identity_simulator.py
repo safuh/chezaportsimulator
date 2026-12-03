@@ -21,25 +21,74 @@ from urllib.parse import urljoin, urlparse
 from playwright.sync_api import sync_playwright
 
 PROFILES = [
-    {"id": "synthetic-desktop-chrome", "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "viewport": {"width": 1440, "height": 900}, "locale": "en-KE", "timezone_id": "Africa/Nairobi", "color_scheme": "light"},
-    {"id": "synthetic-mobile-android", "ua": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", "viewport": {"width": 412, "height": 915}, "locale": "en-GB", "timezone_id": "Europe/London", "color_scheme": "dark"},
-    {"id": "synthetic-tablet-firefox-ua", "ua": "Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0", "viewport": {"width": 1024, "height": 768}, "locale": "sw-KE", "timezone_id": "Africa/Nairobi", "color_scheme": "light"},
+    {
+        "id": "synthetic-desktop-chromium",
+        "engine": "chromium",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36",
+        "viewport": {"width": 1440, "height": 900},
+        "locale": "en-KE",
+        "timezone_id": "Africa/Nairobi",
+        "color_scheme": "light",
+    },
+    {
+        "id": "synthetic-mobile-android-chromium",
+        "engine": "chromium",
+        "ua": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36",
+        "viewport": {"width": 412, "height": 915},
+        "locale": "en-GB",
+        "timezone_id": "Europe/London",
+        "color_scheme": "dark",
+        "is_mobile": True,
+        "has_touch": True,
+        "device_scale_factor": 2.625,
+    },
+    {
+        "id": "synthetic-tablet-firefox",
+        "engine": "firefox",
+        "ua": None,
+        "viewport": {"width": 1024, "height": 768},
+        "locale": "sw-KE",
+        "timezone_id": "Africa/Nairobi",
+        "color_scheme": "light",
+    },
 ]
 ALLOWED_PATHS = {"/", "/docs", "/privacy"}
 
 
 def run_profile(profile: dict, base_url: str, pages_per_profile: int, run_id: str) -> dict:
     started = time.time()
-    result = {"profile": profile["id"], "browser_engine": "Chromium", "configured_identity": profile, "observed_browser": {}, "requests": [], "errors": []}
+    result = {
+        "profile": profile["id"],
+        "browser_engine": profile["engine"].capitalize(),
+        "configured_identity": profile,
+        "observed_browser": {},
+        "requests": [],
+        "errors": [],
+    }
     origin = urlparse(base_url)
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path="/usr/bin/chromium", headless=True, args=["--no-sandbox"])
-        context = browser.new_context(
-            user_agent=profile["ua"], viewport=profile["viewport"],
-            locale=profile["locale"], timezone_id=profile["timezone_id"],
-            color_scheme=profile["color_scheme"],
-            extra_http_headers={"X-Test-Run-ID": run_id, "X-Test-Profile": profile["id"]},
-        )
+        engine_name = profile["engine"]
+        browser_type = getattr(p, engine_name)
+        launch_options = {"headless": True}
+        if engine_name == "chromium":
+            launch_options.update(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+        browser = browser_type.launch(**launch_options)
+        context_options = {
+            "viewport": profile["viewport"],
+            "locale": profile["locale"],
+            "timezone_id": profile["timezone_id"],
+            "color_scheme": profile["color_scheme"],
+            "extra_http_headers": {"X-Test-Run-ID": run_id, "X-Test-Profile": profile["id"]},
+        }
+        if profile.get("ua"):
+            context_options["user_agent"] = profile["ua"]
+        if profile.get("is_mobile"):
+            context_options.update(
+                is_mobile=True,
+                has_touch=profile.get("has_touch", True),
+                device_scale_factor=profile.get("device_scale_factor", 2),
+            )
+        context = browser.new_context(**context_options)
         page = context.new_page()
         def record_response(response):
             try:
@@ -69,7 +118,13 @@ def run_profile(profile: dict, base_url: str, pages_per_profile: int, run_id: st
                         language: navigator.language, languages: navigator.languages,
                         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                         screen: {width: screen.width, height: screen.height, pixelRatio: devicePixelRatio},
-                        hardwareConcurrency: navigator.hardwareConcurrency
+                        hardwareConcurrency: navigator.hardwareConcurrency,
+                        maxTouchPoints: navigator.maxTouchPoints,
+                        userAgentData: navigator.userAgentData ? {
+                            brands: navigator.userAgentData.brands,
+                            mobile: navigator.userAgentData.mobile,
+                            platform: navigator.userAgentData.platform
+                        } : null
                     })""")
                 page.mouse.wheel(0, random.randint(250, 650))
                 page.wait_for_timeout(random.randint(500, 1100))
@@ -122,7 +177,7 @@ def main():
         "profiles_results": results,
         "limitations": [
             "Synthetic browser fingerprints are test labels, not real people or verified physical devices.",
-            "All profiles run on Chromium; the Firefox-labelled profile only overrides the user-agent string.",
+            "Browser profiles use real browser engines, but emulated viewports and device signals do not represent physical devices.",
             "The three profiles use one Kali network egress; no public-IP rotation or IP spoofing is performed.",
             "MAC addresses and private LAN addresses are not forwarded to the public website.",
             "Cloudflare response headers identify edge/request metadata, not necessarily the origin's complete client identity.",
@@ -143,7 +198,8 @@ def main():
         "\n## Identity observations",
     ]
     for item in results:
-        lines += [f"\n### {item['profile']}", f"- Browser engine: {item['browser_engine']} (the Firefox profile is a synthetic UA override, not a Firefox engine)", f"- Configured UA: {item['configured_identity']['ua']}", f"- Browser-observed UA: {item.get('observed_browser', {}).get('userAgent', 'not available')}", f"- Browser timezone: {item.get('observed_browser', {}).get('timezone', 'not available')}", f"- Duration: {item['duration_seconds']}s", f"- Site-observed public IP: {item['public_ip_observed_by_site']}"]
+        configured_ua = item["configured_identity"].get("ua") or "Browser-engine default"
+        lines += [f"\n### {item['profile']}", f"- Browser engine: {item['browser_engine']}", f"- Configured UA: {configured_ua}", f"- Browser-observed UA: {item.get('observed_browser', {}).get('userAgent', 'not available')}", f"- Browser timezone: {item.get('observed_browser', {}).get('timezone', 'not available')}", f"- Duration: {item['duration_seconds']}s", f"- Site-observed public IP: {item['public_ip_observed_by_site']}"]
         for req in item["requests"]:
             lines.append(f"- {req['url']} → HTTP {req['status']}; edge={req['edge_server']}; cf-ray={req['cf_ray']}; app-request-id={req['application_request_id']}")
         for error in item["errors"]:
